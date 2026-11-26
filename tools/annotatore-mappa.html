@@ -36,6 +36,10 @@
 .brand-sub{font-size:8px;letter-spacing:.8px;margin-top:4px}
 .app-credits{flex-shrink:0;border-top:1px solid var(--line);padding:11px 18px;background:#f3f7f3;font-size:10px;line-height:1.6;color:#536b60}
 .app-credits strong{color:var(--ink);font-weight:700}
+/* Comando di chiusura esplicito: visibile solo durante il disegno di aree. */
+#draw-guide{position:absolute;z-index:1150;left:50%;bottom:58px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;width:min(620px,calc(100% - 28px));padding:12px 15px;border:1px solid #c8dcd0;background:#fffffff7;border-radius:12px;box-shadow:var(--shadow);font-size:12px}
+#draw-guide-text{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.5}
+@media(max-width:650px){#draw-guide{flex-wrap:wrap;bottom:35px}#draw-guide .grow{flex-basis:100%}#draw-guide .btn{flex:1}}
 </style>
 </head>
 <body>
@@ -95,6 +99,7 @@
 <div class="side-scroll" id="panel-annotations" role="tabpanel" aria-labelledby="tab-annotations" hidden>
 <label class="field" style="margin-bottom:10px">Cerca nelle annotazioni<input id="annotation-search" type="search" placeholder="Titolo o categoria…"></label>
 <div class="row between"><span id="annotation-summary" class="hint"></span><button id="fit-annotations" class="btn small" title="Inquadra tutte le annotazioni"><i data-lucide="scan" class="icon"></i>Inquadra</button></div>
+<div class="editor-only" style="margin:12px 0"><button id="draw-polygon" class="btn primary" style="width:100%"><i data-lucide="pentagon" class="icon"></i>Disegna area irregolare</button></div>
 <div id="annotation-list"></div>
 <div class="divider"></div>
 <div class="editor-only stack"><label class="field">Importazione di GeoJSON<select id="import-strategy"><option value="merge">Aggiungi alle annotazioni esistenti</option><option value="replace">Sostituisci le annotazioni esistenti</option></select></label><button id="clear-annotations" class="btn danger small">Elimina tutte le annotazioni di questo spazio</button></div>
@@ -123,6 +128,7 @@
 </div>
 <div class="editor-foot"><button id="editor-cancel" type="button" class="btn">Annulla</button><button type="submit" class="btn primary">Salva annotazione</button></div>
 </form>
+<div id="draw-guide" hidden role="status"><div class="grow"><strong>Disegno del poligono</strong><div id="draw-guide-text">Inserisci almeno tre vertici.</div></div><button id="finish-polygon" class="btn primary">Chiudi poligono</button><button id="cancel-polygon" class="btn" aria-label="Annulla disegno">Annulla</button></div>
 <div id="bottom-status" role="status">WGS84 · trascina per esplorare</div><div id="toasts" aria-live="polite"></div>
 <input id="image-input" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>
 <input id="geojson-input" type="file" accept=".geojson,.json,application/geo+json,application/json" hidden>
@@ -130,7 +136,7 @@
 <dialog id="help-dialog"><div class="row between"><h2>Annonatore mappe e carte storiche</h2><button id="help-close" class="btn ghost icon-btn" aria-label="Chiudi guida">✕</button></div>
 <p><strong>Realizzato da Giampaolo Salice</strong><br>DH UNICA - Centro interdipartimentale umanistica digitale.</p>
 <p><strong>1. Scegli lo spazio.</strong> Una mappa geografica per WMS, WMTS, WFS e GeoJSON; una planimetria per immagini locali.</p>
-<p><strong>2. Disegna.</strong> Usa gli strumenti a destra. Ogni forma apre la scheda: inserisci almeno il titolo e salva. Puoi modificare vertici, raggio, posizione e stile.</p>
+<p><strong>2. Disegna.</strong> Per un’area irregolare usa Disegna area irregolare in Annotazioni, inserisci almeno tre vertici e premi Chiudi poligono (oppure doppio clic sull’ultimo vertice). Evita lati che si incrociano. Ogni forma chiusa apre la scheda: inserisci almeno il titolo e salva. Puoi modificare vertici, raggio, posizione e stile.</p>
 <p><strong>3. Esplora.</strong> Clicca sulla forma, sull'etichetta o sulla voce nell'elenco. Navigazione nasconde gli strumenti di modifica; è una modalità di presentazione, non un sistema di permessi.</p>
 <p><strong>4. Conserva.</strong> Il progetto è salvato automaticamente su questo browser. Le immagini sono in IndexedDB; annotazioni e configurazione in localStorage. Esporta regolarmente una copia.</p>
 <p><strong>GeoJSON e immagini.</strong> In modalità geografica l'export contiene geometrie WGS84. In planimetria le coordinate sono pixel: il GeoJSON usa geometrie nulle e conserva le forme in <code>properties._atlas.imageGeometry</code>, per evitare di spacciare pixel per coordinate geografiche. Questa app le ripristina all'importazione. Anche i cerchi conservano centro e raggio; gli altri GIS vedono un poligono approssimato.</p>
@@ -511,7 +517,7 @@ class MapManager{
     );
     this.map.pm.setLang('it');
     this.map.pm.setGlobalOptions({
-      layerGroup:this.annotationGroup, allowSelfIntersection:false, snappable:true, snapDistance:16, pathOptions:normalizeStyle(), templineStyle:{
+      layerGroup:this.annotationGroup, allowSelfIntersection:false, snappable:true, snapDistance:16, finishOn:'dblclick', requireSnapToFinish:false, pathOptions:{...normalizeStyle(),fill:true,fillOpacity:0.30}, templineStyle:{
         color:'#14766d'
       }
       , hintlineStyle:{
@@ -526,14 +532,67 @@ class MapManager{
         return;
       }
       e.layer.options.pmIgnore=false;
-      this.app.annotations.create(e.layer, e.shape);
+      // Attendere la conclusione dell'evento del plugin prima di cambiare modalità.
+      const createdMap=this.map;
+      queueMicrotask(()=>{
+        if(this.map!==createdMap)return;
+        if(this.app.readOnly){this.annotationGroup.removeLayer(e.layer);return;}
+        this.app.annotations.create(e.layer,e.shape);
+      });
     }
     );
     this.map.on('pm:remove', e=>{
       if(this.app.annotations)this.app.annotations.removed(e.layer);
     }
     );
+    // Espone istruzioni e chiusura anche quando il primo vertice è difficile da cliccare.
+    this.drawing=null;
+    $('draw-guide').hidden=true;
+    this.map.on('pm:drawstart',event=>{
+      this.drawing={shape:event.shape,layer:event.workingLayer};
+      const update=()=>this.updateDrawGuide();
+      event.workingLayer.on('pm:vertexadded pm:vertexremoved pm:change',update);
+      update();
+    });
+    this.map.on('pm:drawend',()=>{
+      this.drawing=null;
+      $('draw-guide').hidden=true;
+    });
     this.setEditing(!this.app.readOnly);
+  }
+  // Il layer temporaneo contiene solo i vertici già confermati, non il cursore.
+  drawingVertices(){
+    const coords=this.drawing?.layer?.getLatLngs?.()||[];
+    let vertices=coords;
+    while(Array.isArray(vertices[0]))vertices=vertices[0];
+    const result=vertices.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+    if(result.length>1&&result[0].lat===result.at(-1).lat&&result[0].lng===result.at(-1).lng)result.pop();
+    return result;
+  }
+  updateDrawGuide(){
+    const polygon=this.drawing?.shape==='Polygon'&&!this.app.readOnly;
+    $('draw-guide').hidden=!polygon;
+    if(!polygon)return;
+    const count=this.drawingVertices().length;
+    $('draw-guide-text').textContent=count<3?`${count} vertici: ne servono almeno 3.`:`${count} vertici. Premi Chiudi poligono oppure fai doppio clic sull'ultimo vertice.`;
+    $('finish-polygon').disabled=count<3;
+  }
+  finishPolygon(){
+    if(this.app.readOnly||this.drawing?.shape!=='Polygon')return false;
+    const points=this.drawingVertices();
+    const distinct=new Set(points.map(p=>`${p.lat},${p.lng}`));
+    if(distinct.size<3){this.app.ui.toast('Inserisci almeno tre vertici distinti prima di chiudere il poligono.',true);return false;}
+    const pm=this.map.pm;
+    const before=this.app.annotations.items.size;
+    // API pubblica nelle versioni recenti; adattatore per la release fissata nel CDN.
+    if(typeof pm.finishDraw==='function')pm.finishDraw();
+    else if(typeof pm.Draw?.Polygon?._finishShape==='function')pm.Draw.Polygon._finishShape();
+    else{this.app.ui.toast('Chiudi facendo doppio clic sull’ultimo vertice oppure cliccando sul primo punto.',true);return false;}
+    if(this.drawing?.shape==='Polygon'&&this.app.annotations.items.size===before){
+      this.app.ui.toast('Il poligono non è ancora valido. Verifica che i lati non si incrocino e che i vertici siano distinti.',true);
+      return false;
+    }
+    return true;
   }
   disableModes(){
     if(!this.map?.pm)return;
@@ -553,7 +612,7 @@ class MapManager{
     this.disableModes();
     this.map.pm.removeControls();
     if(enabled)this.map.pm.addControls({
-      position:'topright', drawMarker:true, drawCircleMarker:false, drawPolyline:true, drawRectangle:true, drawPolygon:true, drawCircle:true, drawText:false, editMode:true, dragMode:true, cutPolygon:false, removalMode:true, rotateMode:false
+      position:'topright', drawMarker:true, drawCircleMarker:false, drawPolyline:false, drawRectangle:true, drawPolygon:true, drawCircle:true, drawText:false, editMode:true, dragMode:true, cutPolygon:false, removalMode:true, rotateMode:false
     }
     );
   }
@@ -835,7 +894,9 @@ class AnnotationManager{
       layer, meta
     }
     =item;
-    layer.setStyle?.(meta.style);
+    // Riempimento esplicito per aree e cerchi; le linee importate restano linee.
+    const isArea=layer instanceof L.Polygon||layer instanceof L.Circle;
+    layer.setStyle?.({...meta.style,fill:isArea,fillRule:'evenodd'});
     if(layer instanceof L.Marker){
       const icon=L.divIcon({
         className:'point-marker', html:'<span class="point-symbol"></span>', iconSize:[20, 20], iconAnchor:[10, 10], tooltipAnchor:[0, -12]
@@ -1788,6 +1849,17 @@ class UIManager{
     );
     $('use-proxy').onchange=()=>this.app.save();
     $('proxy-url').onchange=()=>this.app.save();
+    $('draw-polygon').onclick=()=>{
+      if(this.app.readOnly)return;
+      if(this.app.annotations.current)this.app.annotations.cancel();
+      this.app.maps.disableModes();
+      this.app.maps.map.pm.enableDraw('Polygon',{
+        finishOn:'dblclick',allowSelfIntersection:false,requireSnapToFinish:false,
+        pathOptions:{...normalizeStyle(),fill:true,fillOpacity:0.30}
+      });
+    };
+    $('finish-polygon').onclick=()=>this.app.maps.finishPolygon();
+    $('cancel-polygon').onclick=()=>this.app.maps.map.pm.disableDraw();
     $('annotation-search').oninput=()=>this.renderAnnotations();
     $('fit-annotations').onclick=()=>this.app.maps.fitAnnotations();
     $('clear-annotations').onclick=()=>this.app.run(async()=>{
