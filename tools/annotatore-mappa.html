@@ -117,7 +117,7 @@
 <label class="field">Descrizione / note<textarea id="ann-description" maxlength="20000" placeholder="Note, fonti e collegamenti…"></textarea></label><p class="hint" style="margin-top:-8px">Formattazione: **grassetto**, *corsivo*, elenchi e [testo](https://…). L'HTML non sicuro viene rimosso.</p>
 <label class="field">URL immagine esterna<input id="ann-image" type="url" placeholder="https://…/immagine.jpg"></label>
 </div>
-<div class="form-section-label">Etichetta sulla mappa</div><label class="field">Visibilità<select id="ann-label"><option value="always">Sempre visibile e cliccabile</option><option value="hover">Al passaggio del mouse / focus</option><option value="none">Nascosta, apri cliccando la geometria</option></select></label>
+<div class="form-section-label">Etichetta sulla mappa</div><label class="field">Visibilità<select id="ann-label"><option value="click">Solo quando clicchi sulla forma</option><option value="always">Sempre visibile e cliccabile</option><option value="hover">Al passaggio del mouse / focus</option><option value="none">Nascosta, apri cliccando la geometria</option></select></label>
 <div class="form-section-label">Aspetto della geometria</div>
 <div class="grid2"><label class="field">Riempimento<input id="ann-fill" type="color" value="#167d8d"></label><label class="field">Bordo<input id="ann-stroke" type="color" value="#12515e"></label></div>
 <div class="style-row"><label for="ann-opacity" style="font-size:11px">Opacità</label><input id="ann-opacity" type="range" min="0" max="1" step="0.05" value="0.30"><output id="opacity-value">30%</output></div>
@@ -137,7 +137,7 @@
 <p><strong>Realizzato da Giampaolo Salice</strong><br>DH UNICA - Centro interdipartimentale umanistica digitale.</p>
 <p><strong>1. Scegli lo spazio.</strong> Una mappa geografica per WMS, WMTS, WFS e GeoJSON; una planimetria per immagini locali.</p>
 <p><strong>2. Disegna.</strong> Per un’area irregolare usa Disegna area irregolare in Annotazioni, inserisci almeno tre vertici e premi Chiudi poligono (oppure doppio clic sull’ultimo vertice). Evita lati che si incrociano. Ogni forma chiusa apre la scheda: inserisci almeno il titolo e salva. Puoi modificare vertici, raggio, posizione e stile.</p>
-<p><strong>3. Esplora.</strong> Clicca sulla forma, sull'etichetta o sulla voce nell'elenco. Navigazione nasconde gli strumenti di modifica; è una modalità di presentazione, non un sistema di permessi.</p>
+<p><strong>3. Esplora.</strong> Clicca sulla forma o sulla voce nell'elenco. Per i poligoni, il nome compare al clic e si nasconde alla chiusura della scheda; puoi cambiare questo comportamento nelle proprietà. Navigazione nasconde gli strumenti di modifica; è una modalità di presentazione, non un sistema di permessi.</p>
 <p><strong>4. Conserva.</strong> Il progetto è salvato automaticamente su questo browser. Le immagini sono in IndexedDB; annotazioni e configurazione in localStorage. Esporta regolarmente una copia.</p>
 <p><strong>GeoJSON e immagini.</strong> In modalità geografica l'export contiene geometrie WGS84. In planimetria le coordinate sono pixel: il GeoJSON usa geometrie nulle e conserva le forme in <code>properties._atlas.imageGeometry</code>, per evitare di spacciare pixel per coordinate geografiche. Questa app le ripristina all'importazione. Anche i cerchi conservano centro e raggio; gli altri GIS vedono un poligono approssimato.</p>
 <p><strong>Servizi pubblici.</strong> Cataloghi e dati vettoriali richiedono CORS sul server remoto. WMS diretto può visualizzare immagini senza CORS. Il proxy è facoltativo e sotto la tua responsabilità. WMTS supporta griglie Web Mercator globali con origine standard; altre griglie vengono segnalate.</p>
@@ -845,7 +845,7 @@ class AnnotationManager{
   }
   defaultMeta(shape){
     return{
-      id:uid(), title:'', category:'', description:'', imageURL:'', quick:false, labelMode:'always', shape:shape||'Polygon', style:normalizeStyle(), createdAt:new Date().toISOString(), updatedAt:new Date().toISOString()
+      id:uid(), title:'', category:'', description:'', imageURL:'', quick:false, labelMode:['Polygon','MultiPolygon','Rectangle'].includes(shape||'Polygon')?'click':'always', labelBehaviorVersion:2, shape:shape||'Polygon', style:normalizeStyle(), createdAt:new Date().toISOString(), updatedAt:new Date().toISOString()
     }
     ;
   }
@@ -883,6 +883,13 @@ class AnnotationManager{
       layer.openPopup();
     }
     );
+    // Il nome del poligono resta nascosto finché si apre la sua scheda.
+    layer.on('popupopen',()=>{
+      if(item.meta.labelMode==='click'&&!this.current)layer.openTooltip?.();
+    });
+    layer.on('popupclose',()=>{
+      if(item.meta.labelMode==='click')layer.closeTooltip?.();
+    });
     layer.on('pm:update pm:edit pm:dragend moveend', ()=>{
       if(!this.current)this.app.save();
     }
@@ -931,10 +938,11 @@ class AnnotationManager{
       }
       );
       layer.bindTooltip(label, {
-        permanent:meta.labelMode==='always', direction:layer instanceof L.Marker?'top':'center', interactive:true, className:'ann-label', opacity:1
+        permanent:meta.labelMode==='always'||meta.labelMode==='click', direction:layer instanceof L.Marker?'top':'center', interactive:true, className:'ann-label', opacity:1
       }
       );
     }
+    if(meta.labelMode==='click')layer.closeTooltip?.();
     layer.unbindPopup();
     layer.bindPopup(()=>this.popup(item), {
       maxWidth:330, autoPanPadding:[35, 100]
@@ -1036,7 +1044,7 @@ class AnnotationManager{
     this.closeEditor();
     this.app.ui.renderAnnotations();
     this.app.save();
-    item.layer.openPopup();
+    if(item.meta.labelMode!=='click')item.layer.openPopup();
   }
   cancel(){
     if(!this.current)return;
@@ -1127,11 +1135,15 @@ class AnnotationManager{
     const geometry=this.app.mode==='image'?stored.imageGeometry:feature.geometry;
     if(!geometry)return null;
     const meta={
-      ...this.defaultMeta(geometry.type), ...stored, id:stored.id||uid(), title:String(stored.title??p.title??p.name??p.Nome??p.NOME??('Annotazione '+(this.items.size+1))).slice(0, 160), category:String(stored.category??p.category??p.type??'').slice(0, 80), description:String(stored.description??p.description??p.note??''), imageURL:safeImageURL(stored.imageURL??p.imageURL??''), quick:stored.quick===true||p.quick===true, labelMode:['always', 'hover', 'none'].includes(stored.labelMode)?stored.labelMode:'always', style:normalizeStyle(stored.style||p.style||{
+      ...this.defaultMeta(geometry.type), ...stored, id:stored.id||uid(), title:String(stored.title??p.title??p.name??p.Nome??p.NOME??('Annotazione '+(this.items.size+1))).slice(0, 160), category:String(stored.category??p.category??p.type??'').slice(0, 80), description:String(stored.description??p.description??p.note??''), imageURL:safeImageURL(stored.imageURL??p.imageURL??''), quick:stored.quick===true||p.quick===true, labelMode:['click','always', 'hover', 'none'].includes(stored.labelMode)?stored.labelMode:(['Polygon','MultiPolygon'].includes(geometry.type)&&!stored.circle?'click':'always'), style:normalizeStyle(stored.style||p.style||{
       }
       )
     }
     ;
+    // Migrazione dei poligoni già salvati: una sola volta, senza cambiare
+    // i nomi, le geometrie, i colori o le etichette esplicitamente nascoste.
+    if(['Polygon','MultiPolygon'].includes(geometry.type)&&!stored.circle&&stored.labelBehaviorVersion!==2&&meta.labelMode!=='none')meta.labelMode='click';
+    meta.labelBehaviorVersion=2;
     let layer;
     if(stored.circle){
       const c=stored.circle;
