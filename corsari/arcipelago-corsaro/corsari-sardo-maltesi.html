@@ -515,7 +515,7 @@ const CONFIG={nodiUrl:"https://docs.google.com/spreadsheets/d/1fALYR2tXJE15oPeTB
 const BRIGANTINE_ICON="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 76" role="img" aria-label="Brigantino"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M13 57h70L72 69H27Z" fill="#a36b22" stroke="#211f1a" stroke-width="3"/><path d="M25 57 20 48h60l-6 9" fill="#f8f5ee" stroke="#211f1a" stroke-width="3"/><path d="M39 48V11M62 48V8" stroke="#211f1a" stroke-width="3"/><path d="M38 15 22 43h16Zm3 1 17 26H41ZM61 12 46 43h15Zm3 1 17 29H64Z" fill="#31577d" stroke="#211f1a" stroke-width="2.5"/><path d="M62 8h13l-13 8Z" fill="#a36b22" stroke="#211f1a" stroke-width="2"/><path d="M12 69c8 5 15-3 23 0s15 3 23 0 15-3 26 0" stroke="#31577d" stroke-width="3"/></g></svg>`);
 // DIMENSIONI NEL GRAFO: cambia solo questi due numeri. La legenda si regola nel CSS.
 const NODE_SIZE = 20; // Persone, gruppi e altre entità.
-const SHIP_SIZE = 20; // Brigantino: prova 26 per ingrandirlo.
+const SHIP_SIZE = 45; // Brigantino: prova 26 per ingrandirlo.
 // La A indica una qualifica, non un tipo distinto di entità.
 const ARMATORE_ICON="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#31577d" stroke="#211f1a" stroke-width="3"/><path d="M17 47 32 15 47 47M23 36h18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
 function isArmatore(n){return n.entity==="persona"&&[n.tipo,n.professione,n.altreQualifiche].some(v=>/\b(?:armatore|armatori|armatrice|armatrici)\b/.test(normalize(v)));}
