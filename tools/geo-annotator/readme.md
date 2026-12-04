@@ -1,4 +1,4 @@
-![Annonatore mappe e carte storiche: dalla lettura del documento alla pubblicazione delle annotazioni](assets/readme/copertina.png)
+![Annonatore mappe e carte storiche: dalla lettura del documento alla pubblicazione delle annotazioni]
 
 # Annonatore mappe e carte storiche
 
@@ -11,7 +11,7 @@ L’applicativo mette in relazione la lettura delle fonti con la rappresentazion
 
 Il progetto distingue due contesti: le mappe con coordinate geografiche reali e le carte consultate come immagini. Questa scelta permette di lavorare anche su documenti che non si prestano alla georeferenziazione, conservando il rapporto tra annotazione e fonte originale.
 
-L’applicazione è contenuta in un singolo **`index.html`**, con CSS e JavaScript integrati e librerie caricate da CDN. Può essere ospitata su **GitHub Pages** senza compilazione e senza un backend applicativo dedicato.
+L’applicazione è contenuta in un singolo **/tools/geo-annotator/app.html)`**, con CSS e JavaScript integrati e librerie caricate da CDN. Può essere ospitata su **GitHub Pages** senza compilazione e senza un backend applicativo dedicato.
 
 ## Due percorsi, una pratica di annotazione
 
